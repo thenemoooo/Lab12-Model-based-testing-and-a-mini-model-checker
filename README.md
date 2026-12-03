@@ -142,8 +142,10 @@ checker-т I1–I3-ийг л шалгана.
 |---|---|---|---|---|---|
 | + | дурын | `refill` | `n <= 0` | өөрчлөлтгүй, `gumballs` хэвээр (false) | `refillWithNonPositiveNIsRejected` |
 
-Нийт **16 тест** (15 мөр + 1 нэмэлт мөр). Тест бүр: богино бэлтгэл (тухайн төлөвт хүргэнэ) →
-event дуудалт → assert (очих төлөв, буцах утга, `getGumballs()`, `getDispensed()`, зарим
+Нийт **16 тест** (15 мөр + 1 нэмэлт мөр) — энэ нь **Хэсэг B-ийн үеийн** тоо (`results/mvn-test-B.txt`-тэй
+таарна); D1-д 1 регресс тест нэмэгдэж, эцсийн `mvn clean test` нь `GumballMachineTest` 17 +
+`ExplorerTest` 1 = **18 тест** болно (Д хэсэг үзнэ). Тест бүр: богино бэлтгэл (тухайн төлөвт
+хүргэнэ) → event дуудалт → assert (очих төлөв, буцах утга, `getGumballs()`, `getDispensed()`, зарим
 тохиолдолд `hasCoin()`). Нэг аварга тест биш, шилжилт бүр тусдаа, нэрэндээ шилжилтээ тусгасан.
 
 **Гаралт:** `results/mvn-test-B.txt` → `Tests run: 16, Failures: 0, Errors: 0` + `BUILD SUCCESS`.
