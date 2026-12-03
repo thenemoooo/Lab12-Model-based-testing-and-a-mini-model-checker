@@ -113,4 +113,45 @@ checker-т I1–I3-ийг л шалгана.
 
 ---
 
-*(Бүлэг B, C, D, дүгнэлт — дараагийн commit-уудаар нэмэгдэнэ.)*
+## Хэсэг B: Шилжилтийн 100% хамралттай тестүүд
+
+Файл: `src/test/java/mn/edu/must/sqat/GumballMachineTest.java` — шилжилт бүрд **нэг**
+тусдаа тест, тестийн нэр нь дорох хүснэгтийн сүүлийн баганад **бодит байгаа метод нэр**.
+
+| № | Эх төлөв | Event | Guard | Очих төлөв / үр дүн | Тестийн нэр (метод) |
+|---|---|---|---|---|---|
+| 0 | `[*]` | `new GumballMachine(n)` | `n > 0` | `IDLE` | `newMachineWithGumballsStartsIdle` |
+| 1 | `[*]` | `new GumballMachine(n)` | `n == 0` | `SOLD_OUT` | `newMachineWithZeroGumballsStartsSoldOut` |
+| 2 | `IDLE` | `insertCoin` | `true` | `READY` (true) | `insertCoinFromIdleGoesReady` |
+| 3 | `IDLE` | `ejectCoin` | `true` | `IDLE` — үл тоомсорлоно (false) | `ejectCoinFromIdleIsIgnored` |
+| 4 | `IDLE` | `turnCrank` | `true` | `IDLE` — үл тоомсорлоно (false) | `turnCrankFromIdleIsIgnored` |
+| 5 | `IDLE` | `refill` | `n > 0` | `IDLE`, `gumballs += n` (true) | `refillFromIdleAddsGumballs` |
+| 6 | `READY` | `insertCoin` | `true` | `READY` — илүү зоос буцаана (false) | `insertCoinFromReadyIsIgnoredAndKeepsState` |
+| 7 | `READY` | `ejectCoin` | `true` | `IDLE`, зоос буцна (true) | `ejectCoinFromReadyReturnsCoinAndGoesIdle` |
+| 8 | `READY` | `turnCrank` | `gumballs > 1` | `IDLE`, бохь гаргана (true) | `turnCrankFromReadyWithMoreGumballsGoesIdle` |
+| 9 | `READY` | `turnCrank` | `gumballs == 1` | `SOLD_OUT`, бохь гаргана (true) | `turnCrankFromReadyWithLastGumballGoesSoldOut` |
+| 10 | `READY` | `refill` | `n > 0` | `READY`, `gumballs += n` (true) | `refillFromReadyAddsGumballs` |
+| 11 | `SOLD_OUT` | `insertCoin` | `true` | `SOLD_OUT` — зоос шууд буцна (false) | `insertCoinFromSoldOutIsRejected` |
+| 12 | `SOLD_OUT` | `ejectCoin` | `true` | `SOLD_OUT` — үл тоомсорлоно (false) | `ejectCoinFromSoldOutIsIgnored` |
+| 13 | `SOLD_OUT` | `turnCrank` | `true` | `SOLD_OUT` — үл тоомсорлоно (false) | `turnCrankFromSoldOutIsIgnored` |
+| 14 | `SOLD_OUT` | `refill` | `n > 0` | `IDLE`, `gumballs += n` (true) | `refillFromSoldOutRestartsMachine` |
+
+Нэмэлт мөр (13 шилжилтийн тоонд **орохгүй** — шийдвэргүй guard, хүснэгтэд нэг мөрөөр):
+
+| № | Эх төлөв | Event | Guard | Очих төлөв / үр дүн | Тестийн нэр |
+|---|---|---|---|---|---|
+| + | дурын | `refill` | `n <= 0` | өөрчлөлтгүй, `gumballs` хэвээр (false) | `refillWithNonPositiveNIsRejected` |
+
+Нийт **16 тест** (15 мөр + 1 нэмэлт мөр). Тест бүр: богино бэлтгэл (тухайн төлөвт хүргэнэ) →
+event дуудалт → assert (очих төлөв, буцах утга, `getGumballs()`, `getDispensed()`, зарим
+тохиолдолд `hasCoin()`). Нэг аварга тест биш, шилжилт бүр тусдаа, нэрэндээ шилжилтээ тусгасан.
+
+**Гаралт:** `results/mvn-test-B.txt` → `Tests run: 16, Failures: 0, Errors: 0` + `BUILD SUCCESS`.
+
+### Юу батлав / юу баталсангүй (2–3 өгүүлбэр)
+
+Эдгээр тестүүд **FSM-ийн шилжилтийн 100% хамралтыг** баталж байна: диаграмын 13 шилжилт + эхлэлийн 2 + `refill(n <= 0)`-ийн нэмэлт мөр бүгдээрээ тусдаа тестээр дамжин, очих төлөв, буцах утга, үлдэгдэл/`dispensed` тоо заавал шалгагдана. Өөрөөр хэлбэл «спецификацт дурдсан шилжилт бүр бодитоор ажиллаж, зориулсан утга буцаж байна» гэдэг нь баталгаажсан. Гэхдээ энэ **алдаагүй гэдэг баталгаа БИШ**: тестүүд зөвхөн шилжилтийн контракт (target state, return, counter) шалгасан тул **инвариантууд I1–I3-ийг** (ялангуяа `hasCoin`-ийн төлөвийг) болон бүх дарааллын дамжин үүсэх нөхцөлийг шалгаж чадахгүй — үүнийг Хэсэг C-ийн bounded checker шалгана.
+
+---
+
+*(Бүлэг C, D, дүгнэлт — дараагийн commit-уудаар нэмэгдэнэ.)*
