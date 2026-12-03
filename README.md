@@ -23,7 +23,7 @@ Apache Maven 3.9.12 (848fbb4bf2d427b72bdb2471c22fced7ebd9a7a1)
 Maven home: /opt/homebrew/Cellar/maven/3.9.12/libexec
 Java version: 25.0.2, vendor: Homebrew, runtime: /opt/homebrew/Cellar/openjdk/25.0.2/libexec/openjdk.jdk/Contents/Home
 Default locale: en_MN, platform encoding: UTF-8
-OS name: "mac os x", version: "26.5", arch: "aarch64", family: "Mac OS X"
+OS name: "mac os x", version: "26.5", arch: "aarch64", family: "mac"
 ```
 
 > macOS (ашигласан орчин). Лаб Ubuntu-д зориулагдсан ч Maven/Java командууд ижил.
@@ -211,4 +211,152 @@ assert нь аль талбар мартагдсаныг бус, зөвхөн н
 
 ---
 
-*(Бүлэг D, дүгнэлт — дараагийн commit-уудаар нэмэгдэнэ.)*
+## Хэсэг D: Алдааг засах ба дахин баталгаажуулах
+
+### D0. Сөрөг жишээгээс олсон алдаа
+
+Checker-ийн хамгийн богино дараалал (`insertCoin → turnCrank`, эхний бохь=1) нь
+`READY` төлөвөөс сүүлийн бохь гаргахыг буюу `turnCrank()`-ийн `else` салбарыг дамжуулдаг.
+Тэр салбард **`hasCoin` талбар «мартагдсан»** байсан: `state = SOLD_OUT` болоод
+`hasCoin = true` хэвээр үлдэнэ → I3 (`hasCoin <=> state == READY`) зөрчинө.
+(`if (gumballs > 0)` салбард л `hasCoin = false` байсан.)
+
+### D1. Засвараас ӨМНӨ регресс тест (УЛААН)
+
+Сөрөг жишээгээсээ энгийн JUnit тест бичиж `GumballMachineTest`-д нэмсэн:
+`turnCrankOnLastGumballClearsCoinFlag` — эхний бохь=1, `[insertCoin, turnCrank]`,
+дараа нь `assertFalse(m.hasCoin())`.
+
+```bash
+mvn test -Dtest=GumballMachineTest 2>&1 | tee results/mvn-test-regression-red.txt
+```
+
+`results/mvn-test-regression-red.txt` → **`Tests run: 17, Failures: 1` + `BUILD FAILURE`**
+(alдаа: `SOLD_OUT төлөвт хүрсэн бол зоос заавал буцсан байх ёстой (I3) ==> expected: <false> but was: <true>`)
+— регресс тест **засварын өмнө УЛААН** гэдгийг баталж байна.
+
+### D2. Засвар (зөвхөн `src/main` өөрчлөгдсөн commit)
+
+`src/main/java/mn/edu/must/sqat/GumballMachine.java` — `turnCrank()`-ийн `else` салбар:
+
+```diff
+         if (gumballs > 0) {
+             hasCoin = false;
+             state = State.IDLE;
+         } else {
++            hasCoin = false;   // Д2: SOLD_OUT руу шилжихдээ зоосыг мартаж болохгүй (I3)
+             state = State.SOLD_OUT;
+         }
+```
+
+Сөрөг жишээний дараалал: **эхний бохь = 1, `insertCoin → turnCrank`** (гүн 2).
+
+### D2. Дахин баталгаажуулалт
+
+```bash
+mvn test -Dtest=ExplorerTest 2>&1 | tee results/checker-clean.txt
+mvn clean test 2>&1 | tee results/mvn-test-final.txt
+```
+
+| Файл | Гаралт |
+|---|---|
+| `results/checker-clean.txt` | гүн 0–5 бүгдээр **зөрчилтэй дараалал 0**, шалгасан дараалал **4095**, нийт инвариант шалгалт 23211, «ХАМГИЙН БОГИНО СӨРӨГ ЖИШЭЭ: олдсонгүй», `Tests run: 1` + `BUILD SUCCESS` |
+| `results/mvn-test-final.txt` | `GumballMachineTest` **17** + `ExplorerTest` **1** = **`Tests run: 18, Failures: 0`** + `BUILD SUCCESS` |
+
+README-ийн бүх тоо (16 / 17 / 18 тест, 4095 дараалал, 210 → 0 зөрчил) эдгээр
+`results/` файлтай яг таарна.
+
+### «Гүн 5-д зөрчилгүй» = баталгаа мөн үү?
+
+**Мөн, гэхдээ маш хязгаарлагдмал утгатай.** Энэ үг «гүн ≤5 бүх дараалал (4095 гүйцэтгэл)
+дээр I1–I3 нэг ч удаа зөрчигдөөгүй» гэдгийг л батална — энэ нь тухайн хязгаар дотор програм
+цэвэр байна гэсэн **нотолгоо** боловч алдаагүй гэдэг ерөнхий баталгаа БИШ. Хайлт зөвхөн
+гүн 6+ дараалал, өөр эхлэх бохь (2, 5, 100…), `refill`-ийн бусад параметр (`refill(1)`,
+`refill(10)`), мөн I1–I3-аас бусад шаардлагуудыг (жишээ: `dispensed`-ийн утга, `false`
+буцаасан ажиллагаа юу ч өөрчлөхгүй гэх H7-тэй төстэй шинэ инвариант) шалгаагүй.
+Хязгаарлагдмал гүнтэй хайлт бүх зураглалыг бүрхэж чаддаггүй тул урт дараалалд нуугдсан
+алдаа үлдэж болно — яг иймээс энэ лабын нууц алдаа ч гүн 2 дээр л илэрсэн (азтай боловч
+баталгаатай биш байж магадгүй байсан).
+
+---
+
+## Ажлын явц (commit түүх)
+
+| Commit | Агуулга | Үүссэн results/ файл |
+|---|---|---|
+| `Starter` | эх lab12-fsm (параметрээс өөрчлөөгүй): `pom.xml`, `.gitignore`, `src/main/.../GumballMachine.java` | — |
+| `A` | `README.md`: орчны гаралт + Mermaid FSM + AI-нэмэлт дүгнэлт | — |
+| `B` | `GumballMachineTest.java` (16 тест) + README B хэсэг | `mvn-test-B.txt` |
+| `C` | `ExplorerTest.java` (bounded checker) + README C хэсэг | `checker-bug.txt` |
+| `D1` | регресс тест `turnCrankOnLastGumballClearsCoinFlag` | `mvn-test-regression-red.txt` |
+| `D2` | засвар: `src/main/.../GumballMachine.java` (`turnCrank` → `hasCoin = false`) + README D/дүгнэлт | `checker-clean.txt`, `mvn-test-final.txt` |
+
+Анхаарал: **`src/main` зөвхөн D2 commit-д өөрчлөгдсөн** (`git diff Starter HEAD -- src/main`
+нийт 1 мөр — `hasCoin = false;` нэмэлт). `results/` файлууд тухайн ажлын алхам дээр
+(мөнөө commit-д) үүссэн. `target/`, IDE хавтас, багшийн `.docx`/`starter.zip` репод ороогүй
+(`.gitignore`-д байна).
+
+### Тайлангийн бүтэц
+
+```
+lab12-fsm/  (= репогийн root)
+├── .gitignore                       # target/, .idea/, .vscode/, ...
+├── pom.xml                          # JUnit 5 (Jupiter 5.10.2), surefire 3.2.5, release 17
+├── README.md                        # энэ тайлан
+├── results/                         # 5 текст файл (гаралт, tee-эр хадгалсан)
+│   ├── mvn-test-B.txt
+│   ├── checker-bug.txt
+│   ├── mvn-test-regression-red.txt
+│   ├── checker-clean.txt
+│   └── mvn-test-final.txt
+└── src
+    ├── main/java/mn/edu/must/sqat/GumballMachine.java   # D2-д засварлагдсан
+    └── test/java/mn/edu/must/sqat/
+        ├── GumballMachineTest.java   # Хэсэг B (16) + D1 регресс (1) = 17
+        └── ExplorerTest.java         # Хэсэг C bounded checker (1)
+```
+
+---
+
+## Дүгнэлт (6–8 өгүүлбэр)
+
+1. **Загвараас тест гаргах (Хэсэг A+B)** өгсөн зүйл: спецификацийг `stateDiagram-v2`
+   хэлбэрээр бичгээр илэрхийлж, шилжилт бүрийн (очих төлөв, guard, буцах утга) контрактыг
+   ил тод болгож, диаграмын **100% шилжилтийн хамралт**-г бодит хэмжинэ — 15+1 тест.
+   Гэхдээ энэ нь **нэг мөр, нэг алхмын** «энэ шилжилт зөв үү» гэсэн асуулт л байдаг:
+   бидийн бүх тест ногоон байхад ч машин «мартагдсан талбар»-аа үлдээж байж чадсан.
+2. **Инвариант шалгалт (Хэсэг C)** өгсөн зүйл: бүх богино дараалал дээр програмын байдал
+   ямар ч цуврал үйлдлийн дараа ч хууль бус байхгүй гэдгийг баталж, шилжилтийн тестүүдийг
+   алдсан **нэг алдааг 2 алхмын дарааллаар** (`insertCoin → turnCrank`) олж харуулсан.
+   Энэ бол лабын гол сургалт: **тест = жишээ суурилсан, баталгаажуулалт = бүх дараалал
+   суурилсан** — нэг нь нөгөөгөөр орлуулагдахгүй, хоёул хэрэгтэй.
+3. **Хязгаар:** checker ч гүн 5, 4 event, 3 эхлэл, I1–I3 гэсэн хүрээнээс хэтэрсэнгүй.
+   «Гүн 5-д зөрчилгүй» нь тухайн хязгаар дотор цэвэр гэдгийг батална; урт дараалал,
+   өөр параметр, бусад инвариантыг бүрхэхгүй.
+4. **TLA+ шиг багаж энэ лабын аль хэсгийг "том" болгодог вэ:** **Хэсэг C-г**.
+   Бид 30 орчим мөр Java-аар state space-аа өөрөө тоолж, iterative deepening-ээр
+   хайлт хийж, counterexample-ийг өөрөө хэвлэж байна — энэ нь TLA+ дахь TLC-ийн
+   state enumeration / behavior exploration-ийн жижиг, гар ажиллагаат хувилбар юм.
+5. TLA+ авбал бид модел (төлөв + ажиллагаа) -ийг Java-аас тусад нь бичээд, `PROPERTY`/`INVARIANT`
+   гэж I1–I3 болон нэмэлт хуулиудыг (ж: `dispensed + gumballs` хэзээ ч буурдаггүй) зааж,
+   гүн хязгаарлалгүй/маш том гүнд гүйлгээд **маш урт** counterexample-ийг уншихад тохирсон
+   хэлбэрээр авах байсан — мөн лiveness (`crank хийвэл бохь гарна`) шалгалтыг Java-аар
+   бичихээс илүү хялбар байх байсан.
+6. **Гутгал дүгнэл:** загвараас тест гаргах нь «моделийг шалгаж байна уу» (model validation),
+   инвариант шалгалт нь «хэрэгжүүлэлт загвартайгаа таарч байна уу» (conformance) асуултыг
+   хоёуланг нь хариулдаг; нэгээр нь нөгөөг орлуулахгүй — манай хоёр хэсгийн ялгаа энэ л юм.
+7. **AI-ийн оролцоо:** нэмэлт даалгаварт AI-г зөвхөн спецификациар ашиглаж, түүний
+   Mermaid болон инвариант саналыг өөрийн зургатай тулгасан (A хэсэг); бүх гаралтыг
+   (`results/`) би өөрөө `mvn`-ээр ажиллуулж шалгаж, тоог README-тэй тулгасан.
+
+---
+
+## Ашиглалт (багш шинээр clone хийж шалгах)
+
+```bash
+git clone https://github.com/thenemoooo/Lab12-Model-based-testing-and-a-mini-model-checker.git
+cd Lab12-Model-based-testing-and-a-mini-model-checker
+mvn clean test        # бүх тест ногоон: Tests run: 18, Failures: 0
+```
+
+Assignment: https://github.com/thenemoooo/Lab12-Model-based-testing-and-a-mini-model-checker

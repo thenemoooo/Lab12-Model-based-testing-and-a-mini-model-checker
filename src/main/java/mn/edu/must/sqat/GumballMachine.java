@@ -64,6 +64,7 @@ public class GumballMachine {
             hasCoin = false;
             state = State.IDLE;
         } else {
+            hasCoin = false;   // Д2: SOLD_OUT руу шилжихдээ зоосыг мартаж болохгүй (I3)
             state = State.SOLD_OUT;
         }
         return true;
