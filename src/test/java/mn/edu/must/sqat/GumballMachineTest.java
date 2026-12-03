@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Шилжилт бүрд НЭГ тусдаа тест (13 шилжилт + эхлэлийн 2 = 15, дээр нь
  * шийдвэргүй guard-тай refill(n <= 0) нэмэлт мөр = 16 тест).
+ * Д1-д нэмэгдсэн 1 регресс тест (сөрөг жишээ дээр) = нийт 17 тест.
  *
  * Тест бүр: тухайн төлөвт хүргэх богино бэлтгэл → event дуудалт →
  * assert (очих төлөв, буцах утга, үлдэгдэл / dispensed).
@@ -217,6 +218,22 @@ class GumballMachineTest {
         assertEquals(0, m.getDispensed());
     }
 
-    // NOTE: хэсэг C-ийн сөрөг жишээгээр бичигдэх РЕГРЕСС тест нэмэлтээр
-    // (D1 commit) оруулагдана — эндээ шинэчлэгдэнэ.
+    // ------------------------------------------------------------------
+    // Д1 (ретресс): хэсэг C-ийн хамгийн богино сөрөг жишээ.
+    // Засвараас ӨМНӨ УЛААН байх ёстой — бүх тестийг УЛААН болгох биш,
+    // яг тэр дарааллыг баталгаажуулах жижиг тест.
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("15. регресс: сүүлийн бохь гарсны дараа зоос заавал буцсан байх (I3)")
+    void turnCrankOnLastGumballClearsCoinFlag() {
+        // Хамгийн богино сөрөг жишээ: эхний бохь = 1, дараалал = [insertCoin, turnCrank]
+        GumballMachine m = new GumballMachine(1);
+        assertTrue(m.insertCoin());                           // READY, hasCoin = true
+        assertTrue(m.turnCrank());                            // сүүлийн бохь → SOLD_OUT
+        assertEquals(GumballMachine.State.SOLD_OUT, m.getState());
+        assertEquals(0, m.getGumballs());
+        assertFalse(m.hasCoin(),
+                "SOLD_OUT төлөвт хүрсэн бол зоос заавал буцсан байх ёстой (I3)");
+    }
 }
